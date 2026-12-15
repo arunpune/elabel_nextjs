@@ -19,6 +19,15 @@ const SERIF = 'Gloock, Georgia, serif';
 export const formatAbv = (v?: string | null) =>
   v ? `${String(v).replace(/\s*%?\s*(vol\.?)?\s*$/i, '')}% vol` : '';
 
+/** "750", "750ml", "750 ML" -> "750 ml" */
+export const formatVolume = (v?: string | null) => {
+  if (!v) return '';
+  const trimmed = String(v).trim();
+  if (!trimmed) return '';
+  const withoutUnit = trimmed.replace(/\s*ml\.?$/i, '').trim();
+  return `${withoutUnit} ml`;
+};
+
 export const PACKAGING_GASES: Record<string, string> = {
   may_happen: 'Bottling may happen in a protective atmosphere',
   bottled: 'Bottled in a protective atmosphere',
@@ -241,7 +250,7 @@ const WineLabel = forwardRef<SVGSVGElement, Props>(({ product: p, qrUrl, classNa
 
       {/* Mandatory particulars, same visual field */}
       <text x={PAD} y={H - PAD} fontFamily={SANS} fontSize={5} fontWeight={700} fill={INK}>
-        {[p.netVolume, formatAbv(p.alcoholContent)]
+        {[formatVolume(p.netVolume), formatAbv(p.alcoholContent)]
           .filter(Boolean)
           .join('   ')}
       </text>

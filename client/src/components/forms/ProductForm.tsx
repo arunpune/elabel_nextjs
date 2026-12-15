@@ -261,9 +261,9 @@ export default function ProductForm({
                   name="netVolume"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Net Volume</FormLabel>
+                      <FormLabel>Net Volume (ml)</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 750ml" />
+                        <Input {...field} placeholder="e.g. 750 ml" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Enter the volume of the liquid in ml.

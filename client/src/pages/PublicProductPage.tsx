@@ -2,7 +2,7 @@ import { apiRequest } from '@/lib/queryClient';
 import type { ProductWithIngredients } from '@shared/schema';
 import { useEffect, useState } from 'react';
 import { useParams } from 'wouter';
-import { formatAbv, PACKAGING_GASES } from '@/components/label/WineLabel';
+import { formatAbv, formatVolume, PACKAGING_GASES } from '@/components/label/WineLabel';
 
 // Arrived by scanning the printed QR: log the scan with the location, if the shopper allows it.
 function useLogScan(productId: number) {
@@ -91,7 +91,7 @@ const PublicProductPage = () => {
   const lat = p.latitude || p.manufacturingLatitude;
   const lng = p.longitude || p.manufacturingLongitude;
   const keyFacts = [
-    ['Volume', p.netVolume],
+    ['Volume', formatVolume(p.netVolume)],
     ['Alcohol', formatAbv(p.alcoholContent)],
     ['Vintage', p.vintage],
   ].filter(([, v]) => v) as [string, string][];

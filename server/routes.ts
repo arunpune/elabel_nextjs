@@ -9,43 +9,26 @@ import {
   insertScanSchema,
 } from '@shared/schema';
 import multer from 'multer';
-import { put } from '@vercel/blob';
 import path from 'path';
 import fs from 'fs';
 import * as XLSX from 'xlsx';
 import { ZodError } from 'zod';
 import { getAuthenticatedUserId, requireAuth } from './supabase-auth';
+import {
+  createImageSaver,
+  exportProductsCsv,
+  exportProductsXlsx,
+  extractMappedRow,
+  extractWorkbookImagesAndSheetIngredients,
+  importProductImage,
+  parseRowIngredientsInput,
+} from './product-excel';
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = process.env.VERCEL ? path.join('/tmp', 'uploads') : path.join(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch (err) { console.warn(err); }
 }
-
-// Configure multer for image uploads
-const storage_multer = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadsDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
-  },
-});
-
-const upload = multer({
-  storage: storage_multer,
-  fileFilter: function (req, file, cb) {
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Not an image! Please upload only images.'));
-    }
-  },
-  limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB limit
-  },
-});
 
 // Configure multer for Excel file uploads
 const uploadExcel = multer({
@@ -286,21 +269,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  const saveProductImage = createImageSaver(uploadsDir);
+
   app.post('/api/get-url', requireAuth, uploadBlob.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No image file uploaded' });
-    if (!process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN === 'token') {
-      // Self-hosted (Docker): keep images on the uploads volume
-      const filename = `image-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname)}`;
-      await fs.promises.writeFile(path.join(uploadsDir, filename), req.file.buffer);
-      return res.status(200).json({ url: `/uploads/${filename}` });
-    }
-
     try {
-      const blob = await put(`products/${Date.now()}-${req.file.originalname}`, req.file.buffer, {
-        access: 'public',
-        token: process.env.BLOB_READ_WRITE_TOKEN,
-      });
-      return res.status(200).json({ url: blob.url });
+      const url = await saveProductImage(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype,
+      );
+      return res.status(200).json({ url });
     } catch (error) {
       console.error('Image upload error:', error);
       return res.status(500).json({ error: 'Failed to upload image' });
@@ -311,7 +290,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/products', requireAuth, async (req, res) => {
     try {
       const userId = getAuthenticatedUserId(req);
-      const products = await storage.getProducts();
+      const products = await storage.getProducts(userId);
       res.json(
         products.map(({ ownerId, createdBy, ...product }) => ({
           ...product,
@@ -326,46 +305,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Export route must come before /:id route
   app.get('/api/products/export', requireAuth, async (req, res) => {
     try {
-      console.log('Starting products export...');
-      const products = await storage.getProducts();
-      console.log(`Found ${products.length} products to export`);
+      const userId = getAuthenticatedUserId(req);
+      const format = String(req.query.format || 'xlsx').toLowerCase();
+      const baseUrl = getRequestBaseUrl(req);
+      const products = await storage.getProducts(userId);
+      const rows = await Promise.all(
+        products.map(async (product) => ({
+          product,
+          ingredients: await storage.getLabelIngredients(product.ingredientIds),
+        })),
+      );
 
-      // Transform products for Excel export - specific fields only
-      const exportData = products.map((product) => ({
-        Name: product.name,
-        'Net Volume': product.netVolume,
-        Vintage: product.vintage,
-        Type: product.wineType,
-        'Sugar Content': product.sugarContent,
-        Appellation: product.appellation,
-        SKU: product.sku,
-        'Manufacturing Location': product.manufacturingLocation,
-        'Manufacturing Address': product.manufacturingAddress,
-        'Manufacturing City': product.manufacturingCity,
-        'Manufacturing Country': product.manufacturingCountry,
-        Latitude: product.latitude || product.manufacturingLatitude,
-        Longitude: product.longitude || product.manufacturingLongitude,
-      }));
+      if (format === 'csv') {
+        const buffer = await exportProductsCsv(rows, baseUrl);
+        res.setHeader('Content-Disposition', 'attachment; filename=products.csv');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        return res.send(buffer);
+      }
 
-      console.log('Creating Excel worksheet...');
-      const worksheet = XLSX.utils.json_to_sheet(exportData);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Products');
-
-      console.log('Generating Excel buffer...');
-      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
-      console.log(`Buffer size: ${buffer.length} bytes`);
-
+      const allUserIngredients = await storage.getIngredients(userId);
+      const buffer = await exportProductsXlsx(rows, allUserIngredients, baseUrl, uploadsDir);
       res.setHeader('Content-Disposition', 'attachment; filename=products.xlsx');
       res.setHeader(
         'Content-Type',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
-      res.send(buffer);
-      console.log('Export completed successfully');
+      return res.send(buffer);
     } catch (error: any) {
       console.error('Export error details:', error);
-      res
+      return res
         .status(500)
         .json({ error: 'Failed to export products', details: error?.message || String(error) });
     }
@@ -441,7 +409,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const userId = getAuthenticatedUserId(req);
-      const product = await storage.getPublicProduct(id);
+      const product = await storage.getProduct(id, userId);
       if (!product) return res.status(404).json({ error: 'Product not found' });
       const { ownerId, createdBy, ...visibleProduct } = product;
       const ingredients = await storage.getLabelIngredients(product.ingredientIds);
@@ -536,7 +504,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Image upload routes
-  app.post('/api/products/:id/image', requireAuth, upload.single('image'), async (req, res) => {
+  app.post('/api/products/:id/image', requireAuth, uploadBlob.single('image'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const ownerId = getAuthenticatedUserId(req);
@@ -550,7 +518,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'No image file provided' });
       }
 
-      const imageUrl = `/uploads/${req.file.filename}`;
+      const imageUrl = await saveProductImage(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype,
+      );
 
       // Update product with new image URL
       const updatedProduct = await storage.updateProduct(id, ownerId, { imageUrl });
@@ -709,111 +681,130 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Excel Import/Export routes for Products
+  // Excel/CSV Import route for Products (imports all fields, linked ingredients, and embedded/URL images)
   app.post('/api/products/import', requireAuth, uploadExcel.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
 
-      console.log('Processing import file:', req.file.originalname);
+      const userId = getAuthenticatedUserId(req);
       const workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+      const data = XLSX.utils.sheet_to_json(worksheet, { defval: '' }) as Record<string, unknown>[];
 
-      console.log(`Found ${data.length} rows to process`);
-      console.log('Available sheets:', workbook.SheetNames);
-      console.log('Using sheet:', sheetName);
-      console.log('Sample row data:', data[0]);
-      console.log('All column names from first row:', Object.keys(data[0] || {}));
+      const { imagesByDataRow, sheetIngredients } = await extractWorkbookImagesAndSheetIngredients(
+        req.file.buffer,
+        req.file.originalname,
+      );
+
+      // Build user's ingredient lookup map (name.toLowerCase() -> Ingredient.id)
+      const existingIngredients = await storage.getIngredients(userId);
+      const ingByName = new Map<string, number>();
+      for (const ing of existingIngredients) {
+        ingByName.set(ing.name.trim().toLowerCase(), ing.id);
+      }
+      const sheetIngMeta = new Map(
+        sheetIngredients.map((si) => [si.name.trim().toLowerCase(), si]),
+      );
 
       const importedProducts: Awaited<ReturnType<typeof storage.createProduct>>[] = [];
       const errors: string[] = [];
+      const baseUrl = getRequestBaseUrl(req);
 
       for (let i = 0; i < data.length; i++) {
         try {
-          const row = data[i] as any;
-
-          // Skip empty rows
+          const row = data[i];
           if (!row || Object.keys(row).length === 0 || Object.values(row).every((val) => !val)) {
-            console.log(`Skipping empty row ${i + 2}`);
             continue;
           }
 
-          // Map Excel columns to product fields - specific fields only
-          const productData = {
-            name: row.name || row.Name || row.NAME || row['Product Name'] || row['product name'],
-            netVolume:
-              row.netVolume ||
-              row['Net Volume'] ||
-              row.NET_VOLUME ||
-              row.netvolume ||
-              row['Volume'] ||
-              row.volume,
-            vintage: row.vintage || row.Vintage || row.VINTAGE || row['Year'] || row.year,
-            wineType:
-              row.wineType ||
-              row['Wine Type'] ||
-              row.Type ||
-              row.type ||
-              row.WINE_TYPE ||
-              row.winetype ||
-              row['Wine Category'] ||
-              row['wine category'],
-            sugarContent:
-              row.sugarContent ||
-              row['Sugar Content'] ||
-              row.SUGAR_CONTENT ||
-              row.sugarcontent ||
-              row['Sugar'] ||
-              row.sugar,
-            appellation:
-              row.appellation || row.Appellation || row.APPELLATION || row['Region'] || row.region,
-            sku: row.sku || row.SKU || row['Product Code'] || row['product code'],
-          };
-
-          console.log(`Processing row ${i + 2}:`, productData);
-          console.log(`Raw row data:`, row);
-
-          // Validate required fields
-          if (!productData.name) {
+          const mapped = extractMappedRow(row);
+          if (!mapped.name) {
             errors.push(`Row ${i + 2}: Name is required`);
             continue;
           }
 
-          const result = importProductSchema.safeParse(productData);
+          // Sync latitude/longitude aliases if only one pair is provided
+          if (mapped.latitude && !mapped.manufacturingLatitude) {
+            mapped.manufacturingLatitude = mapped.latitude;
+          } else if (mapped.manufacturingLatitude && !mapped.latitude) {
+            mapped.latitude = mapped.manufacturingLatitude;
+          }
+          if (mapped.longitude && !mapped.manufacturingLongitude) {
+            mapped.manufacturingLongitude = mapped.longitude;
+          } else if (mapped.manufacturingLongitude && !mapped.longitude) {
+            mapped.longitude = mapped.manufacturingLongitude;
+          }
+
+          // Restore image (prefer embedded Excel image, fall back to Image URL)
+          const restoredImageUrl = await importProductImage(
+            imagesByDataRow.get(i),
+            mapped.imageUrl,
+            saveProductImage,
+          );
+          if (restoredImageUrl) {
+            mapped.imageUrl = restoredImageUrl;
+          } else {
+            delete mapped.imageUrl;
+          }
+
+          // Restore/link ingredients into this user's own inventory
+          const rowIngs = parseRowIngredientsInput(mapped.ingredientsData, mapped.ingredientsText);
+          const ingredientIds: number[] = [];
+          for (const ingItem of rowIngs) {
+            const key = ingItem.name.trim().toLowerCase();
+            let ingId = ingByName.get(key);
+            if (!ingId) {
+              const meta = sheetIngMeta.get(key);
+              const createdIng = await storage.createIngredient({
+                name: ingItem.name.trim(),
+                category: ingItem.category || meta?.category,
+                eNumber: ingItem.eNumber || meta?.eNumber,
+                allergens: ingItem.allergens.length ? ingItem.allergens : meta?.allergens || [],
+                details: ingItem.details || meta?.details,
+                ownerId: userId,
+              });
+              ingId = createdIng.id;
+              ingByName.set(key, ingId);
+            }
+            if (!ingredientIds.includes(ingId)) {
+              ingredientIds.push(ingId);
+            }
+          }
+          if (ingredientIds.length > 0) {
+            mapped.ingredientIds = ingredientIds;
+          }
+
+          delete mapped.ingredientsText;
+          delete mapped.ingredientsData;
+
+          const result = importProductSchema.safeParse(mapped);
           if (!result.success) {
-            console.log(`Validation failed for row ${i + 2}:`, result.error.errors);
             errors.push(`Row ${i + 2}: ${result.error.errors.map((e) => e.message).join(', ')}`);
             continue;
           }
 
-          const baseUrl = getRequestBaseUrl(req);
           const product = await storage.createProduct(
             {
               ...result.data,
               createdBy: undefined,
-              ownerId: getAuthenticatedUserId(req),
+              ownerId: userId,
             },
-            baseUrl
+            baseUrl,
           );
           importedProducts.push(product);
-          console.log(`Successfully imported product: ${product.name}`);
         } catch (error) {
           console.error(`Error processing row ${i + 2}:`, error);
           errors.push(`Row ${i + 2}: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
       }
 
-      console.log(
-        `Import completed. Imported: ${importedProducts.length}, Errors: ${errors.length}`,
-      );
-
       res.json({
         success: true,
         imported: importedProducts.length,
-        errors: errors,
+        errors,
         products: importedProducts,
       });
     } catch (error) {

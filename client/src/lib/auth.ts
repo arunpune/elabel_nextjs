@@ -4,20 +4,11 @@ import { supabase } from './supabase';
 import type { User } from '@supabase/supabase-js';
 import type { Profile, ProfileUpdate } from '@/types/profile';
 
-async function getAuthRedirectUrl(path: string) {
-  let baseUrl = window.location.origin;
-  try {
-    const response = await fetch('/api/config');
-    if (response.ok) {
-      const config = await response.json();
-      if (typeof config.publicUrl === 'string' && config.publicUrl.trim()) {
-        baseUrl = config.publicUrl.trim();
-      }
-    }
-  } catch {
-    // Keep the current app origin if runtime configuration cannot be reached.
+function getAuthRedirectUrl(path: string) {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return new URL(path, `${window.location.origin.replace(/\/$/, '')}/`).toString();
   }
-  return new URL(path, `${baseUrl.replace(/\/$/, '')}/`).toString();
+  return path;
 }
 
 interface AuthState {
@@ -86,7 +77,7 @@ export const useAuth = create<AuthState>()(
       register: async (email: string, password: string) => {
         try {
           console.log('Starting registration process for:', email);
-          const emailRedirectTo = await getAuthRedirectUrl('/auth/callback');
+          const emailRedirectTo = getAuthRedirectUrl('/auth/callback');
 
           // Attempt to sign up the user
           const { data, error } = await supabase.auth.signUp({
@@ -189,7 +180,7 @@ export const useAuth = create<AuthState>()(
       resetPassword: async (email: string) => {
         try {
           console.log('Attempting password reset for:', email);
-          const redirectTo = await getAuthRedirectUrl('/auth/callback?reset=true');
+          const redirectTo = getAuthRedirectUrl('/auth/callback?reset=true');
           const { error } = await supabase.auth.resetPasswordForEmail(email, {
             redirectTo,
           });

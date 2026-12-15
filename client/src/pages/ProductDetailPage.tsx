@@ -14,6 +14,7 @@ import WineLabel, {
   downloadSvg,
   printSvg,
   formatAbv,
+  formatVolume,
   PACKAGING_GASES,
   qrPath,
   useDppUrl,
@@ -229,7 +230,7 @@ export default function ProductDetailPage() {
           <Facts
             title="Wine"
             rows={[
-              ['Net volume', product.netVolume],
+              ['Net volume', formatVolume(product.netVolume)],
               ['Alcohol', formatAbv(product.alcoholContent)],
               ['Sugar content', product.sugarContent],
               ['Appellation', product.appellation],

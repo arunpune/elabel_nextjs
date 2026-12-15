@@ -192,85 +192,69 @@ export const insertProductSchema = z.object({
   ownerId: z.string().uuid().optional(),
 });
 
+const excelText = z.preprocess((val) => {
+  if (val === null || val === undefined) return undefined;
+  const s = String(val).trim();
+  return s === '' ? undefined : s;
+}, z.string().optional());
+
+const excelBool = z.preprocess((val) => {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    return ['true', 'yes', '1', 'y', '✓'].includes(normalized);
+  }
+  return false;
+}, z.boolean().default(false));
+
 export const importProductSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  brand: z.string().optional(),
-  netVolume: z.string().optional(),
-  vintage: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  wineType: z.string().optional(),
-  sugarContent: z.string().optional(),
-  appellation: z.string().optional(),
-  alcoholContent: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  packagingGases: z.string().optional(),
-  portionSize: z.string().optional(),
-  kcal: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  kj: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  fat: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  carbohydrates: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  saturates: z.union([z.string(), z.number()]).transform(String).optional(),
-  sugar: z.union([z.string(), z.number()]).transform(String).optional(),
-  protein: z.union([z.string(), z.number()]).transform(String).optional(),
-  salt: z.union([z.string(), z.number()]).transform(String).optional(),
-  pregnancyWarning: z.boolean().default(false),
-  ageWarning: z.boolean().default(false),
-  drivingWarning: z.boolean().default(false),
-  organic: z.boolean().default(false),
-  vegetarian: z.boolean().default(false),
-  vegan: z.boolean().default(false),
-  operatorType: z.string().optional(),
-  operatorName: z.string().optional(),
-  operatorAddress: z.string().optional(),
-  operatorInfo: z.string().optional(),
-  countryOfOrigin: z.string().optional(),
-  manufacturingLocation: z.string().optional(),
-  manufacturingAddress: z.string().optional(),
-  manufacturingCity: z.string().optional(),
-  manufacturingState: z.string().optional(),
-  manufacturingCountry: z.string().optional(),
-  manufacturingPostalCode: z.string().optional(),
-  manufacturingLatitude: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  manufacturingLongitude: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  latitude: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  longitude: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  sku: z
-    .union([z.string(), z.number()])
-    .transform((val) => String(val))
-    .optional(),
-  ean: z.string().optional(),
-  externalLink: z.string().optional(),
-  redirectLink: z.string().optional(),
-  imageUrl: z.string().optional(),
-  qrUrl: z.string().optional().nullable(),
+  name: z.preprocess((v) => (v === null || v === undefined ? '' : String(v).trim()), z.string().min(1, 'Name is required')),
+  brand: excelText,
+  netVolume: excelText,
+  vintage: excelText,
+  wineType: excelText,
+  sugarContent: excelText,
+  appellation: excelText,
+  alcoholContent: excelText,
+  packagingGases: excelText,
+  portionSize: excelText,
+  kcal: excelText,
+  kj: excelText,
+  fat: excelText,
+  carbohydrates: excelText,
+  saturates: excelText,
+  sugar: excelText,
+  protein: excelText,
+  salt: excelText,
+  pregnancyWarning: excelBool,
+  ageWarning: excelBool,
+  drivingWarning: excelBool,
+  organic: excelBool,
+  vegetarian: excelBool,
+  vegan: excelBool,
+  operatorType: excelText,
+  operatorName: excelText,
+  operatorAddress: excelText,
+  operatorInfo: excelText,
+  countryOfOrigin: excelText,
+  manufacturingLocation: excelText,
+  manufacturingAddress: excelText,
+  manufacturingCity: excelText,
+  manufacturingState: excelText,
+  manufacturingCountry: excelText,
+  manufacturingPostalCode: excelText,
+  manufacturingLatitude: excelText,
+  manufacturingLongitude: excelText,
+  latitude: excelText,
+  longitude: excelText,
+  sku: excelText,
+  ean: excelText,
+  externalLink: excelText,
+  redirectLink: excelText,
+  imageUrl: excelText,
+  qrUrl: excelText.nullable(),
+  ingredientIds: z.array(z.number().int()).optional(),
   createdBy: z.number().optional(),
   ownerId: z.string().uuid().optional(),
 });
