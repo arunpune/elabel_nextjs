@@ -98,8 +98,8 @@ export default function ProductsPage() {
   });
 
   const exportProductsMutation = useMutation({
-    mutationFn: () =>
-      apiFetch('/api/products/export')
+    mutationFn: (format: 'xlsx' | 'csv' = 'xlsx') =>
+      apiFetch(`/api/products/export?format=${format}`)
         .then((res) => {
           if (!res.ok) throw new Error('Failed to export products');
           return res.blob();
@@ -108,7 +108,7 @@ export default function ProductsPage() {
           const url = window.URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'products.xlsx';
+          a.download = format === 'csv' ? 'products.csv' : 'products.xlsx';
           document.body.appendChild(a);
           a.click();
           window.URL.revokeObjectURL(url);
@@ -170,8 +170,8 @@ export default function ProductsPage() {
     }
   };
 
-  const handleExport = () => {
-    exportProductsMutation.mutate();
+  const handleExport = (format: 'xlsx' | 'csv' = 'xlsx') => {
+    exportProductsMutation.mutate(format);
   };
 
   const confirmDelete = () => {
@@ -197,13 +197,17 @@ export default function ProductsPage() {
             <Plus className="w-4 h-4 mr-2" />
             New product
           </Button>
-          <Button variant="outline" onClick={handleImport}>
+          <Button variant="outline" onClick={handleImport} disabled={importProductsMutation.isPending}>
             <Upload className="w-4 h-4 mr-2" />
-            Import Excel
+            Import Excel / CSV
           </Button>
-          <Button variant="outline" onClick={handleExport}>
+          <Button variant="outline" onClick={() => handleExport('xlsx')} disabled={exportProductsMutation.isPending}>
             <Download className="w-4 h-4 mr-2" />
             Export Excel
+          </Button>
+          <Button variant="outline" onClick={() => handleExport('csv')} disabled={exportProductsMutation.isPending}>
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
           </Button>
         </div>
 

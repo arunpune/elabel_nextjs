@@ -1,5 +1,5 @@
 import { Eye, Edit, MoreVertical, Copy, Trash2, FileText, ExternalLink, Download } from 'lucide-react';
-import { downloadQrPng, useDppBase } from '@/components/label/WineLabel';
+import { downloadQrPng, formatVolume, useDppBase } from '@/components/label/WineLabel';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -80,7 +80,7 @@ export default function ProductsTable({
                 </button>
                 {product.brand && <div className="text-sm text-muted-foreground">{product.brand}</div>}
               </TableCell>
-              <TableCell className="hidden sm:table-cell px-4 py-3 text-muted-foreground">{product.netVolume || '–'}</TableCell>
+              <TableCell className="hidden sm:table-cell px-4 py-3 text-muted-foreground">{formatVolume(product.netVolume) || '–'}</TableCell>
               <TableCell className="hidden sm:table-cell px-4 py-3 text-muted-foreground">{product.vintage || '–'}</TableCell>
               <TableCell className="hidden md:table-cell px-4 py-3 text-muted-foreground">{product.wineType || '–'}</TableCell>
               <TableCell className="hidden lg:table-cell px-4 py-3 text-muted-foreground">{product.sugarContent || '–'}</TableCell>

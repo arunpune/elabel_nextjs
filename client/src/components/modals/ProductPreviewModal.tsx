@@ -4,7 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import type { Product, ProductWithIngredients, Ingredient } from '@shared/schema';
 import { ExternalLink } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { PACKAGING_GASES } from '@/components/label/WineLabel';
+import { formatVolume, PACKAGING_GASES } from '@/components/label/WineLabel';
 
 interface ProductPreviewModalProps {
   product: (Product & Partial<ProductWithIngredients>) | null;
@@ -63,7 +63,7 @@ export default function ProductPreviewModal({
             </div>
             <div>
               <h3 className="font-semibold mb-2">Net Volume</h3>
-              <p className="text-muted-foreground">{product.netVolume || 'Not specified'}</p>
+              <p className="text-muted-foreground">{formatVolume(product.netVolume) || 'Not specified'}</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2">Vintage</h3>

@@ -182,52 +182,67 @@ var insertProductSchema = z.object({
   createdBy: z.number().optional(),
   ownerId: z.string().uuid().optional()
 });
+var excelText = z.preprocess((val) => {
+  if (val === null || val === void 0) return void 0;
+  const s = String(val).trim();
+  return s === "" ? void 0 : s;
+}, z.string().optional());
+var excelBool = z.preprocess((val) => {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val !== 0;
+  if (typeof val === "string") {
+    const normalized = val.trim().toLowerCase();
+    return ["true", "yes", "1", "y", "\u2713"].includes(normalized);
+  }
+  return false;
+}, z.boolean().default(false));
 var importProductSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  brand: z.string().optional(),
-  netVolume: z.string().optional(),
-  vintage: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  wineType: z.string().optional(),
-  sugarContent: z.string().optional(),
-  appellation: z.string().optional(),
-  alcoholContent: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  packagingGases: z.string().optional(),
-  portionSize: z.string().optional(),
-  kcal: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  kj: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  fat: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  carbohydrates: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  saturates: z.union([z.string(), z.number()]).transform(String).optional(),
-  sugar: z.union([z.string(), z.number()]).transform(String).optional(),
-  protein: z.union([z.string(), z.number()]).transform(String).optional(),
-  salt: z.union([z.string(), z.number()]).transform(String).optional(),
-  pregnancyWarning: z.boolean().default(false),
-  ageWarning: z.boolean().default(false),
-  drivingWarning: z.boolean().default(false),
-  organic: z.boolean().default(false),
-  vegetarian: z.boolean().default(false),
-  vegan: z.boolean().default(false),
-  operatorType: z.string().optional(),
-  operatorName: z.string().optional(),
-  operatorAddress: z.string().optional(),
-  operatorInfo: z.string().optional(),
-  countryOfOrigin: z.string().optional(),
-  manufacturingLocation: z.string().optional(),
-  manufacturingAddress: z.string().optional(),
-  manufacturingCity: z.string().optional(),
-  manufacturingState: z.string().optional(),
-  manufacturingCountry: z.string().optional(),
-  manufacturingPostalCode: z.string().optional(),
-  manufacturingLatitude: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  manufacturingLongitude: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  latitude: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  longitude: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  sku: z.union([z.string(), z.number()]).transform((val) => String(val)).optional(),
-  ean: z.string().optional(),
-  externalLink: z.string().optional(),
-  redirectLink: z.string().optional(),
-  imageUrl: z.string().optional(),
-  qrUrl: z.string().optional().nullable(),
+  name: z.preprocess((v) => v === null || v === void 0 ? "" : String(v).trim(), z.string().min(1, "Name is required")),
+  brand: excelText,
+  netVolume: excelText,
+  vintage: excelText,
+  wineType: excelText,
+  sugarContent: excelText,
+  appellation: excelText,
+  alcoholContent: excelText,
+  packagingGases: excelText,
+  portionSize: excelText,
+  kcal: excelText,
+  kj: excelText,
+  fat: excelText,
+  carbohydrates: excelText,
+  saturates: excelText,
+  sugar: excelText,
+  protein: excelText,
+  salt: excelText,
+  pregnancyWarning: excelBool,
+  ageWarning: excelBool,
+  drivingWarning: excelBool,
+  organic: excelBool,
+  vegetarian: excelBool,
+  vegan: excelBool,
+  operatorType: excelText,
+  operatorName: excelText,
+  operatorAddress: excelText,
+  operatorInfo: excelText,
+  countryOfOrigin: excelText,
+  manufacturingLocation: excelText,
+  manufacturingAddress: excelText,
+  manufacturingCity: excelText,
+  manufacturingState: excelText,
+  manufacturingCountry: excelText,
+  manufacturingPostalCode: excelText,
+  manufacturingLatitude: excelText,
+  manufacturingLongitude: excelText,
+  latitude: excelText,
+  longitude: excelText,
+  sku: excelText,
+  ean: excelText,
+  externalLink: excelText,
+  redirectLink: excelText,
+  imageUrl: excelText,
+  qrUrl: excelText.nullable(),
+  ingredientIds: z.array(z.number().int()).optional(),
   createdBy: z.number().optional(),
   ownerId: z.string().uuid().optional()
 });
@@ -270,8 +285,8 @@ var DatabaseStorage = class {
     return result[0];
   }
   // Product methods
-  async getProducts() {
-    return await db.select().from(products).orderBy(products.name);
+  async getProducts(ownerId) {
+    return await db.select().from(products).where(eq(products.ownerId, ownerId)).orderBy(products.name);
   }
   async getProduct(id, ownerId) {
     const result = await db.select().from(products).where(and(eq(products.id, id), eq(products.ownerId, ownerId))).limit(1);
@@ -353,10 +368,9 @@ var storage = new DatabaseStorage();
 
 // server/routes.ts
 import multer from "multer";
-import { put } from "@vercel/blob";
-import path from "path";
-import fs from "fs";
-import * as XLSX from "xlsx";
+import path2 from "path";
+import fs2 from "fs";
+import * as XLSX2 from "xlsx";
 import { ZodError } from "zod";
 
 // server/supabase-auth.ts
@@ -393,38 +407,398 @@ function getAuthenticatedUserId(req) {
   return req.authUser.id;
 }
 
-// server/routes.ts
-var uploadsDir = process.env.VERCEL ? path.join("/tmp", "uploads") : path.join(process.cwd(), "uploads");
-if (!fs.existsSync(uploadsDir)) {
+// server/product-excel.ts
+import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
+import path from "path";
+import fs from "fs";
+import { put } from "@vercel/blob";
+function createImageSaver(uploadsDir2) {
+  return async (buffer, originalName, contentType) => {
+    const ext = path.extname(originalName) || ".jpg";
+    const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_") || `image${ext}`;
+    if (process.env.BLOB_READ_WRITE_TOKEN && process.env.BLOB_READ_WRITE_TOKEN !== "token") {
+      const blob = await put(`products/${Date.now()}-${safeName}`, buffer, {
+        access: "public",
+        token: process.env.BLOB_READ_WRITE_TOKEN,
+        contentType
+      });
+      return blob.url;
+    }
+    const filename = `image-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+    await fs.promises.writeFile(path.join(uploadsDir2, filename), buffer);
+    return `/uploads/${filename}`;
+  };
+}
+function resolveAbsoluteImageUrl(imageUrl, baseUrl) {
+  if (!imageUrl) return "";
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+  if (imageUrl.startsWith("/")) {
+    return `${baseUrl.replace(/\/$/, "")}${imageUrl}`;
+  }
+  return imageUrl;
+}
+function formatIngredientsText(ings) {
+  return ings.map((ing) => ing.eNumber ? `${ing.name} (${ing.eNumber})` : ing.name).join(", ");
+}
+function productToExportRecord(product, ings, baseUrl) {
+  return {
+    Name: product.name || "",
+    Brand: product.brand || "",
+    "Net Volume": product.netVolume || "",
+    Vintage: product.vintage || "",
+    "Wine Type": product.wineType || "",
+    "Sugar Content": product.sugarContent || "",
+    Appellation: product.appellation || "",
+    "Alcohol Content": product.alcoholContent || "",
+    "Packaging Gases": product.packagingGases || "",
+    "Portion Size": product.portionSize || "",
+    "Energy kcal": product.kcal || "",
+    "Energy kJ": product.kj || "",
+    Fat: product.fat || "",
+    Carbohydrates: product.carbohydrates || "",
+    Saturates: product.saturates || "",
+    Sugar: product.sugar || "",
+    Protein: product.protein || "",
+    Salt: product.salt || "",
+    "Pregnancy Warning": Boolean(product.pregnancyWarning),
+    "Age Warning": Boolean(product.ageWarning),
+    "Driving Warning": Boolean(product.drivingWarning),
+    Organic: Boolean(product.organic),
+    Vegetarian: Boolean(product.vegetarian),
+    Vegan: Boolean(product.vegan),
+    "Operator Type": product.operatorType || "",
+    "Operator Name": product.operatorName || "",
+    "Operator Address": product.operatorAddress || "",
+    "Operator Info": product.operatorInfo || "",
+    "Country of Origin": product.countryOfOrigin || "",
+    "Manufacturing Location": product.manufacturingLocation || "",
+    "Manufacturing Address": product.manufacturingAddress || "",
+    "Manufacturing City": product.manufacturingCity || "",
+    "Manufacturing State": product.manufacturingState || "",
+    "Manufacturing Country": product.manufacturingCountry || "",
+    "Manufacturing Postal Code": product.manufacturingPostalCode || "",
+    "Manufacturing Latitude": product.manufacturingLatitude || product.latitude || "",
+    "Manufacturing Longitude": product.manufacturingLongitude || product.longitude || "",
+    Latitude: product.latitude || product.manufacturingLatitude || "",
+    Longitude: product.longitude || product.manufacturingLongitude || "",
+    SKU: product.sku || "",
+    EAN: product.ean || "",
+    "External Link": product.externalLink || "",
+    "Redirect Link": product.redirectLink || "",
+    Ingredients: formatIngredientsText(ings),
+    "Ingredients Data": ings.length ? JSON.stringify(
+      ings.map((i) => ({
+        name: i.name,
+        category: i.category || void 0,
+        eNumber: i.eNumber || void 0,
+        allergens: i.allergens || []
+      }))
+    ) : "",
+    "Image URL": resolveAbsoluteImageUrl(product.imageUrl, baseUrl)
+  };
+}
+function detectExcelImageExt(urlOrPath, contentType) {
+  const ct = (contentType || "").toLowerCase();
+  if (ct.includes("png")) return "png";
+  if (ct.includes("jpeg") || ct.includes("jpg")) return "jpeg";
+  if (ct.includes("gif")) return "gif";
+  if (ct.includes("webp") || ct.includes("svg")) return null;
+  const lower = urlOrPath.split("?")[0].toLowerCase();
+  if (lower.endsWith(".png")) return "png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "jpeg";
+  if (lower.endsWith(".gif")) return "gif";
+  return null;
+}
+async function loadImageBufferForExport(imageUrl, uploadsDir2) {
+  if (!imageUrl) return null;
   try {
-    fs.mkdirSync(uploadsDir, { recursive: true });
+    if (imageUrl.startsWith("/uploads/")) {
+      const localPath = path.join(uploadsDir2, path.basename(imageUrl));
+      if (!fs.existsSync(localPath)) return null;
+      const ext = detectExcelImageExt(localPath);
+      if (!ext) return null;
+      const buffer = await fs.promises.readFile(localPath);
+      return { buffer, extension: ext };
+    }
+    if (/^https?:\/\//i.test(imageUrl)) {
+      const resp = await fetch(imageUrl, { signal: AbortSignal.timeout(4e3) });
+      if (!resp.ok) return null;
+      const contentType = resp.headers.get("content-type");
+      const ext = detectExcelImageExt(imageUrl, contentType);
+      if (!ext) return null;
+      const arr = await resp.arrayBuffer();
+      if (arr.byteLength === 0 || arr.byteLength > 5 * 1024 * 1024) return null;
+      return { buffer: Buffer.from(arr), extension: ext };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+async function exportProductsCsv(rows, baseUrl) {
+  const records = rows.map(
+    ({ product, ingredients: ingredients2 }) => productToExportRecord(product, ingredients2, baseUrl)
+  );
+  const worksheet = XLSX.utils.json_to_sheet(records);
+  const csv = XLSX.utils.sheet_to_csv(worksheet);
+  return Buffer.from("\uFEFF" + csv, "utf8");
+}
+async function exportProductsXlsx(rows, allUserIngredients, baseUrl, uploadsDir2) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("Products");
+  const records = rows.map(
+    ({ product, ingredients: ingredients2 }) => productToExportRecord(product, ingredients2, baseUrl)
+  );
+  const dataHeaders = records.length > 0 ? Object.keys(records[0]) : Object.keys(
+    productToExportRecord(
+      {
+        id: 0,
+        name: ""
+      },
+      [],
+      baseUrl
+    )
+  );
+  const headers = ["Image", ...dataHeaders];
+  sheet.columns = headers.map((header) => ({
+    header,
+    key: header,
+    width: header === "Image" ? 14 : header === "Ingredients Data" || header === "Image URL" ? 36 : Math.max(header.length + 4, 18)
+  }));
+  sheet.getRow(1).font = { bold: true };
+  const imageResults = await Promise.all(
+    rows.map(({ product }) => loadImageBufferForExport(product.imageUrl, uploadsDir2))
+  );
+  for (let i = 0; i < rows.length; i++) {
+    const excelRow = sheet.addRow({ Image: "", ...records[i] });
+    const img = imageResults[i];
+    if (img) {
+      excelRow.height = 56;
+      const imageId = workbook.addImage({
+        buffer: img.buffer,
+        extension: img.extension
+      });
+      sheet.addImage(imageId, {
+        tl: { col: 0, row: i + 1 },
+        ext: { width: 64, height: 64 }
+      });
+    }
+  }
+  const ingSheet = workbook.addWorksheet("Ingredients");
+  ingSheet.columns = [
+    { header: "Name", key: "name", width: 24 },
+    { header: "Category", key: "category", width: 18 },
+    { header: "E Number", key: "eNumber", width: 14 },
+    { header: "Allergens", key: "allergens", width: 24 },
+    { header: "Details", key: "details", width: 32 }
+  ];
+  ingSheet.getRow(1).font = { bold: true };
+  for (const ing of allUserIngredients) {
+    ingSheet.addRow({
+      name: ing.name,
+      category: ing.category || "",
+      eNumber: ing.eNumber || "",
+      allergens: Array.isArray(ing.allergens) ? ing.allergens.join(", ") : "",
+      details: ing.details || ""
+    });
+  }
+  const out = await workbook.xlsx.writeBuffer();
+  return Buffer.from(out);
+}
+var normalizeKey = (k) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+var FIELD_ALIASES = {
+  name: ["name", "productname"],
+  brand: ["brand"],
+  netVolume: ["netvolume", "volume"],
+  vintage: ["vintage", "year"],
+  wineType: ["winetype", "type", "winecategory"],
+  sugarContent: ["sugarcontent", "sugarlevel"],
+  appellation: ["appellation", "region"],
+  alcoholContent: ["alcoholcontent", "alcohol", "abv"],
+  packagingGases: ["packaginggases"],
+  portionSize: ["portionsize"],
+  kcal: ["energykcal", "kcal"],
+  kj: ["energykj", "kj"],
+  fat: ["fat"],
+  carbohydrates: ["carbohydrates", "carbs"],
+  saturates: ["saturates"],
+  sugar: ["sugar"],
+  protein: ["protein"],
+  salt: ["salt"],
+  pregnancyWarning: ["pregnancywarning"],
+  ageWarning: ["agewarning"],
+  drivingWarning: ["drivingwarning"],
+  organic: ["organic"],
+  vegetarian: ["vegetarian"],
+  vegan: ["vegan"],
+  operatorType: ["operatortype"],
+  operatorName: ["operatorname"],
+  operatorAddress: ["operatoraddress"],
+  operatorInfo: ["operatorinfo"],
+  countryOfOrigin: ["countryoforigin", "country"],
+  manufacturingLocation: ["manufacturinglocation"],
+  manufacturingAddress: ["manufacturingaddress"],
+  manufacturingCity: ["manufacturingcity"],
+  manufacturingState: ["manufacturingstate"],
+  manufacturingCountry: ["manufacturingcountry"],
+  manufacturingPostalCode: ["manufacturingpostalcode", "postalcode"],
+  manufacturingLatitude: ["manufacturinglatitude"],
+  manufacturingLongitude: ["manufacturinglongitude"],
+  latitude: ["latitude", "lat"],
+  longitude: ["longitude", "lng", "lon"],
+  sku: ["sku", "productcode"],
+  ean: ["ean"],
+  externalLink: ["externallink"],
+  redirectLink: ["redirectlink"],
+  imageUrl: ["imageurl", "image"],
+  ingredientsText: ["ingredients"],
+  ingredientsData: ["ingredientsdata"]
+};
+function extractMappedRow(rawRow) {
+  const byNorm = /* @__PURE__ */ new Map();
+  for (const [key, val] of Object.entries(rawRow)) {
+    byNorm.set(normalizeKey(key), val);
+  }
+  const mapped = {};
+  for (const [field, aliases] of Object.entries(FIELD_ALIASES)) {
+    for (const alias of aliases) {
+      if (byNorm.has(alias)) {
+        const val = byNorm.get(alias);
+        if (val !== "" && val !== null && val !== void 0) {
+          mapped[field] = val;
+          break;
+        }
+      }
+    }
+  }
+  return mapped;
+}
+async function extractWorkbookImagesAndSheetIngredients(fileBuffer, originalname) {
+  const imagesByDataRow = /* @__PURE__ */ new Map();
+  const sheetIngredients = [];
+  const isXlsx = originalname.toLowerCase().endsWith(".xlsx") || fileBuffer.length >= 2 && fileBuffer[0] === 80 && fileBuffer[1] === 75;
+  if (!isXlsx) {
+    return { imagesByDataRow, sheetIngredients };
+  }
+  try {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(fileBuffer);
+    const productsSheet = workbook.worksheets[0];
+    if (productsSheet) {
+      for (const img of productsSheet.getImages()) {
+        const rowIndex0 = Math.floor(img.range.tl.row);
+        const dataIdx = rowIndex0 - 1;
+        if (dataIdx < 0 || imagesByDataRow.has(dataIdx)) continue;
+        const media = workbook.getImage(Number(img.imageId));
+        if (media?.buffer) {
+          imagesByDataRow.set(dataIdx, {
+            buffer: Buffer.from(media.buffer),
+            extension: media.extension || "png"
+          });
+        }
+      }
+    }
+    const ingSheet = workbook.getWorksheet("Ingredients");
+    if (ingSheet) {
+      const headers = [];
+      ingSheet.getRow(1).eachCell((cell, colNumber) => {
+        headers[colNumber] = normalizeKey(String(cell.value || ""));
+      });
+      ingSheet.eachRow((row, rowNum) => {
+        if (rowNum === 1) return;
+        const rec = {};
+        row.eachCell((cell, colNumber) => {
+          const h = headers[colNumber];
+          if (h) rec[h] = String(cell.value || "").trim();
+        });
+        if (rec.name) {
+          sheetIngredients.push({
+            name: rec.name,
+            category: rec.category || void 0,
+            eNumber: rec.enumber || void 0,
+            allergens: rec.allergens ? rec.allergens.split(",").map((s) => s.trim()).filter(Boolean) : [],
+            details: rec.details || void 0
+          });
+        }
+      });
+    }
+  } catch (err) {
+    console.warn("Could not inspect XLSX media/ingredients:", err);
+  }
+  return { imagesByDataRow, sheetIngredients };
+}
+async function importProductImage(embedded, rawImageUrl, saveImage) {
+  if (embedded?.buffer?.length) {
+    try {
+      const ext = embedded.extension === "jpeg" ? "jpg" : embedded.extension;
+      return await saveImage(embedded.buffer, `imported.${ext}`, `image/${embedded.extension}`);
+    } catch (err) {
+      console.warn("Failed saving embedded Excel image:", err);
+    }
+  }
+  const urlStr = typeof rawImageUrl === "string" ? rawImageUrl.trim() : "";
+  if (!urlStr || !/^https?:\/\//i.test(urlStr)) {
+    return void 0;
+  }
+  try {
+    const resp = await fetch(urlStr, { signal: AbortSignal.timeout(4e3) });
+    if (resp.ok) {
+      const contentType = resp.headers.get("content-type") || "";
+      if (contentType.startsWith("image/")) {
+        const arr = await resp.arrayBuffer();
+        if (arr.byteLength > 0 && arr.byteLength <= 5 * 1024 * 1024) {
+          const urlPath = urlStr.split("?")[0];
+          const filename = path.basename(urlPath) || "imported.jpg";
+          return await saveImage(Buffer.from(arr), filename, contentType);
+        }
+      }
+    }
+  } catch {
+  }
+  return urlStr;
+}
+function parseRowIngredientsInput(ingredientsData, ingredientsText) {
+  if (typeof ingredientsData === "string" && ingredientsData.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(ingredientsData);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item) => item && typeof item.name === "string" && item.name.trim()).map((item) => ({
+          name: String(item.name).trim(),
+          category: typeof item.category === "string" ? item.category : void 0,
+          eNumber: typeof item.eNumber === "string" ? item.eNumber : void 0,
+          allergens: Array.isArray(item.allergens) ? item.allergens.map((a) => String(a).trim()).filter(Boolean) : [],
+          details: typeof item.details === "string" ? item.details : void 0
+        }));
+      }
+    } catch {
+    }
+  }
+  if (typeof ingredientsText === "string" && ingredientsText.trim()) {
+    return ingredientsText.split(",").map((token) => token.trim()).filter(Boolean).map((token) => {
+      const match = token.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+      if (match) {
+        return {
+          name: match[1].trim(),
+          eNumber: match[2].trim(),
+          allergens: []
+        };
+      }
+      return { name: token, allergens: [] };
+    });
+  }
+  return [];
+}
+
+// server/routes.ts
+var uploadsDir = process.env.VERCEL ? path2.join("/tmp", "uploads") : path2.join(process.cwd(), "uploads");
+if (!fs2.existsSync(uploadsDir)) {
+  try {
+    fs2.mkdirSync(uploadsDir, { recursive: true });
   } catch (err) {
     console.warn(err);
   }
 }
-var storage_multer = multer.diskStorage({
-  destination: function(req, file, cb) {
-    cb(null, uploadsDir);
-  },
-  filename: function(req, file, cb) {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + "-" + uniqueSuffix + path.extname(file.originalname));
-  }
-});
-var upload = multer({
-  storage: storage_multer,
-  fileFilter: function(req, file, cb) {
-    if (file.mimetype.startsWith("image/")) {
-      cb(null, true);
-    } else {
-      cb(new Error("Not an image! Please upload only images."));
-    }
-  },
-  limits: {
-    fileSize: 5 * 1024 * 1024
-    // 5MB limit
-  }
-});
 var uploadExcel = multer({
   storage: multer.memoryStorage(),
   fileFilter: function(req, file, cb) {
@@ -627,19 +1001,16 @@ async function registerRoutes(app2) {
       return res.status(500).json({ error: err.message || "Failed to search location" });
     }
   });
+  const saveProductImage = createImageSaver(uploadsDir);
   app2.post("/api/get-url", requireAuth, uploadBlob.single("file"), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: "No image file uploaded" });
-    if (!process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN === "token") {
-      const filename = `image-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname)}`;
-      await fs.promises.writeFile(path.join(uploadsDir, filename), req.file.buffer);
-      return res.status(200).json({ url: `/uploads/${filename}` });
-    }
     try {
-      const blob = await put(`products/${Date.now()}-${req.file.originalname}`, req.file.buffer, {
-        access: "public",
-        token: process.env.BLOB_READ_WRITE_TOKEN
-      });
-      return res.status(200).json({ url: blob.url });
+      const url = await saveProductImage(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype
+      );
+      return res.status(200).json({ url });
     } catch (error) {
       console.error("Image upload error:", error);
       return res.status(500).json({ error: "Failed to upload image" });
@@ -648,7 +1019,7 @@ async function registerRoutes(app2) {
   app2.get("/api/products", requireAuth, async (req, res) => {
     try {
       const userId = getAuthenticatedUserId(req);
-      const products2 = await storage.getProducts();
+      const products2 = await storage.getProducts(userId);
       res.json(
         products2.map(({ ownerId, createdBy, ...product }) => ({
           ...product,
@@ -661,41 +1032,33 @@ async function registerRoutes(app2) {
   });
   app2.get("/api/products/export", requireAuth, async (req, res) => {
     try {
-      console.log("Starting products export...");
-      const products2 = await storage.getProducts();
-      console.log(`Found ${products2.length} products to export`);
-      const exportData = products2.map((product) => ({
-        Name: product.name,
-        "Net Volume": product.netVolume,
-        Vintage: product.vintage,
-        Type: product.wineType,
-        "Sugar Content": product.sugarContent,
-        Appellation: product.appellation,
-        SKU: product.sku,
-        "Manufacturing Location": product.manufacturingLocation,
-        "Manufacturing Address": product.manufacturingAddress,
-        "Manufacturing City": product.manufacturingCity,
-        "Manufacturing Country": product.manufacturingCountry,
-        Latitude: product.latitude || product.manufacturingLatitude,
-        Longitude: product.longitude || product.manufacturingLongitude
-      }));
-      console.log("Creating Excel worksheet...");
-      const worksheet = XLSX.utils.json_to_sheet(exportData);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
-      console.log("Generating Excel buffer...");
-      const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
-      console.log(`Buffer size: ${buffer.length} bytes`);
+      const userId = getAuthenticatedUserId(req);
+      const format = String(req.query.format || "xlsx").toLowerCase();
+      const baseUrl = getRequestBaseUrl(req);
+      const products2 = await storage.getProducts(userId);
+      const rows = await Promise.all(
+        products2.map(async (product) => ({
+          product,
+          ingredients: await storage.getLabelIngredients(product.ingredientIds)
+        }))
+      );
+      if (format === "csv") {
+        const buffer2 = await exportProductsCsv(rows, baseUrl);
+        res.setHeader("Content-Disposition", "attachment; filename=products.csv");
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        return res.send(buffer2);
+      }
+      const allUserIngredients = await storage.getIngredients(userId);
+      const buffer = await exportProductsXlsx(rows, allUserIngredients, baseUrl, uploadsDir);
       res.setHeader("Content-Disposition", "attachment; filename=products.xlsx");
       res.setHeader(
         "Content-Type",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       );
-      res.send(buffer);
-      console.log("Export completed successfully");
+      return res.send(buffer);
     } catch (error) {
       console.error("Export error details:", error);
-      res.status(500).json({ error: "Failed to export products", details: error?.message || String(error) });
+      return res.status(500).json({ error: "Failed to export products", details: error?.message || String(error) });
     }
   });
   app2.get("/api/public/products/:id", async (req, res) => {
@@ -761,7 +1124,7 @@ async function registerRoutes(app2) {
     try {
       const id = parseInt(req.params.id);
       const userId = getAuthenticatedUserId(req);
-      const product = await storage.getPublicProduct(id);
+      const product = await storage.getProduct(id, userId);
       if (!product) return res.status(404).json({ error: "Product not found" });
       const { ownerId, createdBy, ...visibleProduct } = product;
       const ingredients2 = await storage.getLabelIngredients(product.ingredientIds);
@@ -842,7 +1205,7 @@ async function registerRoutes(app2) {
       res.status(500).json({ error: "Failed to delete product" });
     }
   });
-  app2.post("/api/products/:id/image", requireAuth, upload.single("image"), async (req, res) => {
+  app2.post("/api/products/:id/image", requireAuth, uploadBlob.single("image"), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const ownerId = getAuthenticatedUserId(req);
@@ -853,7 +1216,11 @@ async function registerRoutes(app2) {
       if (!req.file) {
         return res.status(400).json({ error: "No image file provided" });
       }
-      const imageUrl = `/uploads/${req.file.filename}`;
+      const imageUrl = await saveProductImage(
+        req.file.buffer,
+        req.file.originalname,
+        req.file.mimetype
+      );
       const updatedProduct = await storage.updateProduct(id, ownerId, { imageUrl });
       if (!updatedProduct) {
         return res.status(500).json({ error: "Failed to update product" });
@@ -873,10 +1240,10 @@ async function registerRoutes(app2) {
         return res.status(404).json({ error: "Product not found" });
       }
       if (product.imageUrl) {
-        const filename = path.basename(product.imageUrl);
-        const imagePath = path.join(uploadsDir, filename);
-        if (fs.existsSync(imagePath)) {
-          fs.unlinkSync(imagePath);
+        const filename = path2.basename(product.imageUrl);
+        const imagePath = path2.join(uploadsDir, filename);
+        if (fs2.existsSync(imagePath)) {
+          fs2.unlinkSync(imagePath);
         }
       }
       const updatedProduct = await storage.updateProduct(id, ownerId, { imageUrl: null });
@@ -910,11 +1277,11 @@ async function registerRoutes(app2) {
         Details: ingredient.details
       }));
       console.log("Creating Excel worksheet...");
-      const worksheet = XLSX.utils.json_to_sheet(exportData);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Ingredients");
+      const worksheet = XLSX2.utils.json_to_sheet(exportData);
+      const workbook = XLSX2.utils.book_new();
+      XLSX2.utils.book_append_sheet(workbook, worksheet, "Ingredients");
       console.log("Generating Excel buffer...");
-      const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+      const buffer = XLSX2.write(workbook, { type: "buffer", bookType: "xlsx" });
       console.log(`Buffer size: ${buffer.length} bytes`);
       res.setHeader("Content-Disposition", "attachment; filename=ingredients.xlsx");
       res.setHeader(
@@ -984,65 +1351,103 @@ async function registerRoutes(app2) {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
       }
-      console.log("Processing import file:", req.file.originalname);
-      const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+      const userId = getAuthenticatedUserId(req);
+      const workbook = XLSX2.read(req.file.buffer, { type: "buffer" });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
-      console.log(`Found ${data.length} rows to process`);
-      console.log("Available sheets:", workbook.SheetNames);
-      console.log("Using sheet:", sheetName);
-      console.log("Sample row data:", data[0]);
-      console.log("All column names from first row:", Object.keys(data[0] || {}));
+      const data = XLSX2.utils.sheet_to_json(worksheet, { defval: "" });
+      const { imagesByDataRow, sheetIngredients } = await extractWorkbookImagesAndSheetIngredients(
+        req.file.buffer,
+        req.file.originalname
+      );
+      const existingIngredients = await storage.getIngredients(userId);
+      const ingByName = /* @__PURE__ */ new Map();
+      for (const ing of existingIngredients) {
+        ingByName.set(ing.name.trim().toLowerCase(), ing.id);
+      }
+      const sheetIngMeta = new Map(
+        sheetIngredients.map((si) => [si.name.trim().toLowerCase(), si])
+      );
       const importedProducts = [];
       const errors = [];
+      const baseUrl = getRequestBaseUrl(req);
       for (let i = 0; i < data.length; i++) {
         try {
           const row = data[i];
           if (!row || Object.keys(row).length === 0 || Object.values(row).every((val) => !val)) {
-            console.log(`Skipping empty row ${i + 2}`);
             continue;
           }
-          const productData = {
-            name: row.name || row.Name || row.NAME || row["Product Name"] || row["product name"],
-            netVolume: row.netVolume || row["Net Volume"] || row.NET_VOLUME || row.netvolume || row["Volume"] || row.volume,
-            vintage: row.vintage || row.Vintage || row.VINTAGE || row["Year"] || row.year,
-            wineType: row.wineType || row["Wine Type"] || row.Type || row.type || row.WINE_TYPE || row.winetype || row["Wine Category"] || row["wine category"],
-            sugarContent: row.sugarContent || row["Sugar Content"] || row.SUGAR_CONTENT || row.sugarcontent || row["Sugar"] || row.sugar,
-            appellation: row.appellation || row.Appellation || row.APPELLATION || row["Region"] || row.region,
-            sku: row.sku || row.SKU || row["Product Code"] || row["product code"]
-          };
-          console.log(`Processing row ${i + 2}:`, productData);
-          console.log(`Raw row data:`, row);
-          if (!productData.name) {
+          const mapped = extractMappedRow(row);
+          if (!mapped.name) {
             errors.push(`Row ${i + 2}: Name is required`);
             continue;
           }
-          const result = importProductSchema.safeParse(productData);
+          if (mapped.latitude && !mapped.manufacturingLatitude) {
+            mapped.manufacturingLatitude = mapped.latitude;
+          } else if (mapped.manufacturingLatitude && !mapped.latitude) {
+            mapped.latitude = mapped.manufacturingLatitude;
+          }
+          if (mapped.longitude && !mapped.manufacturingLongitude) {
+            mapped.manufacturingLongitude = mapped.longitude;
+          } else if (mapped.manufacturingLongitude && !mapped.longitude) {
+            mapped.longitude = mapped.manufacturingLongitude;
+          }
+          const restoredImageUrl = await importProductImage(
+            imagesByDataRow.get(i),
+            mapped.imageUrl,
+            saveProductImage
+          );
+          if (restoredImageUrl) {
+            mapped.imageUrl = restoredImageUrl;
+          } else {
+            delete mapped.imageUrl;
+          }
+          const rowIngs = parseRowIngredientsInput(mapped.ingredientsData, mapped.ingredientsText);
+          const ingredientIds = [];
+          for (const ingItem of rowIngs) {
+            const key = ingItem.name.trim().toLowerCase();
+            let ingId = ingByName.get(key);
+            if (!ingId) {
+              const meta = sheetIngMeta.get(key);
+              const createdIng = await storage.createIngredient({
+                name: ingItem.name.trim(),
+                category: ingItem.category || meta?.category,
+                eNumber: ingItem.eNumber || meta?.eNumber,
+                allergens: ingItem.allergens.length ? ingItem.allergens : meta?.allergens || [],
+                details: ingItem.details || meta?.details,
+                ownerId: userId
+              });
+              ingId = createdIng.id;
+              ingByName.set(key, ingId);
+            }
+            if (!ingredientIds.includes(ingId)) {
+              ingredientIds.push(ingId);
+            }
+          }
+          if (ingredientIds.length > 0) {
+            mapped.ingredientIds = ingredientIds;
+          }
+          delete mapped.ingredientsText;
+          delete mapped.ingredientsData;
+          const result = importProductSchema.safeParse(mapped);
           if (!result.success) {
-            console.log(`Validation failed for row ${i + 2}:`, result.error.errors);
             errors.push(`Row ${i + 2}: ${result.error.errors.map((e) => e.message).join(", ")}`);
             continue;
           }
-          const baseUrl = getRequestBaseUrl(req);
           const product = await storage.createProduct(
             {
               ...result.data,
               createdBy: void 0,
-              ownerId: getAuthenticatedUserId(req)
+              ownerId: userId
             },
             baseUrl
           );
           importedProducts.push(product);
-          console.log(`Successfully imported product: ${product.name}`);
         } catch (error) {
           console.error(`Error processing row ${i + 2}:`, error);
           errors.push(`Row ${i + 2}: ${error instanceof Error ? error.message : "Unknown error"}`);
         }
       }
-      console.log(
-        `Import completed. Imported: ${importedProducts.length}, Errors: ${errors.length}`
-      );
       res.json({
         success: true,
         imported: importedProducts.length,
@@ -1059,10 +1464,10 @@ async function registerRoutes(app2) {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
       }
-      const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+      const workbook = XLSX2.read(req.file.buffer, { type: "buffer" });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+      const data = XLSX2.utils.sheet_to_json(worksheet);
       const importedIngredients = [];
       const errors = [];
       for (let i = 0; i < data.length; i++) {
@@ -1114,8 +1519,8 @@ async function registerRoutes(app2) {
 }
 
 // server/migrate.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
+import fs3 from "node:fs";
+import path3 from "node:path";
 import postgres2 from "postgres";
 var MIGRATIONS = [
   {
@@ -1165,9 +1570,9 @@ async function ensureSchema(url = process.env.DATABASE_URL) {
     for (const migration of MIGRATIONS) {
       let content = migration.sql;
       try {
-        const filePath = path2.join(process.cwd(), "server", "db", migration.file);
-        if (fs2.existsSync(filePath)) {
-          content = fs2.readFileSync(filePath, "utf8");
+        const filePath = path3.join(process.cwd(), "server", "db", migration.file);
+        if (fs3.existsSync(filePath)) {
+          content = fs3.readFileSync(filePath, "utf8");
         }
       } catch {
       }
