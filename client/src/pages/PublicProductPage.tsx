@@ -198,9 +198,13 @@ const PublicProductPage = () => {
           <address className="not-italic leading-relaxed">
             {p.manufacturingLocation && <span className="block font-medium">{p.manufacturingLocation}</span>}
             {p.manufacturingAddress && <span className="block">{p.manufacturingAddress}</span>}
-            {(p.manufacturingCity || p.manufacturingState || p.manufacturingCountry) && (
+            {(p.manufacturingCity || p.manufacturingPostalCode || p.manufacturingState || p.manufacturingCountry) && (
               <span className="block">
-                {[p.manufacturingCity, p.manufacturingState, p.manufacturingPostalCode, p.manufacturingCountry]
+                {[
+                  [p.manufacturingPostalCode, p.manufacturingCity].filter(Boolean).join(' '),
+                  p.manufacturingState,
+                  p.manufacturingCountry,
+                ]
                   .filter(Boolean)
                   .join(', ')}
               </span>
