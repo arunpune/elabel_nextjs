@@ -4,6 +4,8 @@ A full-stack web application for wine producers to manage wine inventory, genera
 
 > 🌐 **Live Demo**: [https://elabel-nextjs-six.vercel.app](https://elabel-nextjs-six.vercel.app)  
 > 📦 **GitHub Repository**: [https://github.com/arunpune/elabel_nextjs](https://github.com/arunpune/elabel_nextjs)  
+> 📖 **User Guide**: [USER_GUIDE.md](./USER_GUIDE.md) — Step-by-step instructions for every feature  
+> 📊 **Demo Products Excel (with Images)**: [`demo-products.xlsx`](./demo-products.xlsx) (and [`sample_products_import.csv`](./sample_products_import.csv))  
 > 🔑 **Demo Admin Credentials**:
 > - **Email**: `admin@gmail.com`
 > - **Password**: `Admin@123`
@@ -11,6 +13,7 @@ A full-stack web application for wine producers to manage wine inventory, genera
 ## Table of Contents
 
 - [Live Demo & Credentials](#live-demo--credentials)
+- [User Guide & Demo Data](./USER_GUIDE.md)
 - [Features](#features)
 - [Tech Stack](#tech-stack)
 - [Local Setup](#local-setup)
@@ -387,21 +390,36 @@ elabel_nextjs/
 
 ## Import/Export Format
 
-### Products Excel Format
+For complete step-by-step instructions on exporting, downloading demo files, and importing across accounts or deployments, see the **[User Guide](./USER_GUIDE.md#6-importing-demo-products-or-migrating-between-accounts--websites)**.
 
-When importing products via Excel (`.xlsx`) or CSV, the parser maps the following columns:
+### Demo Data Included in Repository
 
-| Column Header | Accepted Aliases | Description | Example |
+- [`demo-products.xlsx`](./demo-products.xlsx) — 10 authentic European and international wines with **all 44+ product fields, embedded bottle images, nutrition declarations, European addresses, GPS coordinates, and linked ingredients (`Ingredients` sheet)**.
+- [`sample_products_import.csv`](./sample_products_import.csv) — Simple CSV template with core product columns.
+
+### Products Excel / CSV Format
+
+- **Export Excel (`GET /api/products/export`)** exports **all product fields** (product info, wine details, full nutrition declaration, health warnings, EU certifications, Food Business Operator, European manufacturing address & GPS coordinates, SKU, EAN, links, `Ingredients`, `Ingredients Data`, `Image URL`), embeds **bottle images** directly inside `.xlsx` rows, and includes an `Ingredients` sheet.
+- **Export CSV (`GET /api/products/export?format=csv`)** exports all fields and image URLs as UTF-8 CSV.
+- **Import Excel / CSV (`POST /api/products/import`)** accepts `.xlsx`, `.xls`, and `.csv`, maps all columns case-insensitively, restores embedded Excel images (or `Image URL`), and automatically creates/links missing ingredients under the signed-in user's account.
+
+| Key Column Headers | Accepted Aliases | Description | Example |
 |---|---|---|---|
-| `Name` | `Product Name` | Product title (Required) | Chateau Lumière Reserve |
-| `Net Volume` | `Volume` | Bottle volume | 750 ml |
-| `Vintage` | `Year` | Harvest year | 2021 |
-| `Wine Type` | `Type`, `Wine Category` | Beverage classification | Dry Red Wine |
+| `Name` | `Product Name` | Product title (Required) | Clos des Vignes Rouge |
+| `Brand` | `brand` | Producer or estate brand | Domaine Laurent |
+| `Net Volume` | `Volume` | Bottle volume (`ml` normalized) | 750 ml |
+| `Vintage` | `Year` | Harvest year | 2022 |
+| `Wine Type` | `Type`, `Wine Category` | Beverage classification | Red Wine |
 | `Sugar Content` | `Sugar` | Residual sugar category | Dry |
-| `Appellation` | `Region` | Protected origin / appellation | Bordeaux AOP |
-| `SKU` | `Product Code` | Internal stock keeping unit | CLR-2021-01 |
-
-Exported product files contain the full set of particulars including Name, Volume, Vintage, Wine Type, Sugar Content, Appellation, SKU, and all manufacturing location address and GPS coordinates.
+| `Appellation` | `Region` | Protected origin / appellation | Bordeaux AOC |
+| `Alcohol Content` | `Alcohol`, `ABV` | Alcohol by volume | 13.5 |
+| `SKU` | `Product Code` | Internal stock keeping unit | BDX-2022-750 |
+| `EAN` | `ean` | European Article Number | 3760123456789 |
+| `Manufacturing Postal Code` | `Postal Code` | European postal code | 33000 |
+| `Manufacturing City` | `City` | City / Town | Bordeaux |
+| `Manufacturing Country` | `Country` | Country | France |
+| `Ingredients` | `Ingredients Data` | Linked ingredients & allergens | Grapes, Sulphites (E220) |
+| `Image` / `Image URL` | `imageUrl` | Embedded photo or public URL | `https://...` |
 
 ### Ingredients Excel Format
 
