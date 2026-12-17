@@ -139,6 +139,7 @@ export default function ProductForm({
 
   const handleFetchAutoLocation = async (isManual = false) => {
     void isManual;
+    setAddressSearchQuery('');
     setIsDetectingLocation(true);
     setLocationStatus({
       type: 'detecting',
