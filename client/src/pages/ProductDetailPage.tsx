@@ -289,10 +289,10 @@ export default function ProductDetailPage() {
             rows={[
               ['Facility or estate', product.manufacturingLocation],
               ['Street address', product.manufacturingAddress],
-              ['City', product.manufacturingCity],
-              ['State or region', product.manufacturingState],
-              ['Country', product.manufacturingCountry],
               ['Postal code', product.manufacturingPostalCode],
+              ['City / Town', product.manufacturingCity],
+              ['Region / Department', product.manufacturingState],
+              ['Country', product.manufacturingCountry],
               [
                 'GPS coordinates',
                 lat && lng ? (

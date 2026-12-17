@@ -921,6 +921,30 @@ async function registerRoutes(app2) {
       return res.status(500).json({ success: false, error: err.message || "Geolocation detection failed" });
     }
   });
+  function formatNominatimResult(data, latFallback, lonFallback) {
+    const addr = data?.address || {};
+    const city = addr.city || addr.town || addr.village || addr.municipality || "";
+    const state = addr.state || addr.region || addr.county || "";
+    const country = addr.country || "";
+    const postalCode = addr.postcode || "";
+    const road = addr.road || addr.street || addr.pedestrian || "";
+    const houseNumber = addr.house_number || "";
+    const street = [houseNumber, road].filter(Boolean).join(" ");
+    const cityLine = [postalCode, city].filter(Boolean).join(" ");
+    const formattedAddress = [street, cityLine, state, country].filter(Boolean).join(", ") || data?.display_name || "";
+    const locationName = addr.winery || addr.amenity || addr.building || data?.name || (city ? `${city} Winery / Production Site` : "");
+    return {
+      latitude: data?.lat != null ? String(data.lat) : latFallback,
+      longitude: data?.lon != null ? String(data.lon) : lonFallback,
+      displayName: data?.display_name || formattedAddress,
+      locationName,
+      address: formattedAddress,
+      city,
+      state,
+      country,
+      postalCode
+    };
+  }
   app2.get("/api/geolocation/reverse", async (req, res) => {
     try {
       const lat = req.query.lat;
@@ -929,7 +953,7 @@ async function registerRoutes(app2) {
         return res.status(400).json({ error: "lat and lon query parameters required" });
       }
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=en&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
         {
           headers: {
             "User-Agent": "OpenELabel-App/1.0 (contact@openelabel.org)"
@@ -941,26 +965,9 @@ async function registerRoutes(app2) {
         return res.status(502).json({ error: "Reverse geocode service unavailable" });
       }
       const data = await response.json();
-      const addr = data.address || {};
-      const city = addr.city || addr.town || addr.village || addr.municipality || addr.county || "";
-      const state = addr.state || addr.region || "";
-      const country = addr.country || "";
-      const postalCode = addr.postcode || "";
-      const road = addr.road || addr.street || addr.pedestrian || "";
-      const houseNumber = addr.house_number || "";
-      const street = [houseNumber, road].filter(Boolean).join(" ");
-      const formattedAddress = [street, city, state, postalCode, country].filter(Boolean).join(", ") || data.display_name || "";
-      const locationName = addr.winery || addr.amenity || addr.building || (city ? `${city} Winery / Production Site` : "");
       return res.json({
         success: true,
-        latitude: lat,
-        longitude: lon,
-        locationName,
-        address: formattedAddress,
-        city,
-        state,
-        country,
-        postalCode
+        ...formatNominatimResult(data, lat, lon)
       });
     } catch (err) {
       console.error("Reverse geocode error:", err);
@@ -974,7 +981,7 @@ async function registerRoutes(app2) {
         return res.status(400).json({ error: "q query parameter required" });
       }
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=1`,
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=en&q=${encodeURIComponent(query)}&limit=1`,
         {
           headers: {
             "User-Agent": "OpenELabel-App/1.0 (contact@openelabel.org)"
@@ -992,9 +999,7 @@ async function registerRoutes(app2) {
       const item = results[0];
       return res.json({
         success: true,
-        latitude: item.lat,
-        longitude: item.lon,
-        displayName: item.display_name
+        ...formatNominatimResult(item, String(item.lat), String(item.lon))
       });
     } catch (err) {
       console.error("Geocoding search error:", err);

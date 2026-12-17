@@ -1,8 +1,9 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Plus, Upload, Download, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import ListPagination from '@/components/ui/ListPagination';
 import ProductsTable from '@/components/tables/ProductsTable';
 import ProductPreviewModal from '@/components/modals/ProductPreviewModal';
 import DeleteConfirmationModal from '@/components/modals/DeleteConfirmationModal';
@@ -14,6 +15,8 @@ import type { Product, ProductWithPermissions } from '@shared/schema';
 
 export default function ProductsPage() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -136,6 +139,23 @@ export default function ProductsPage() {
       product.sku?.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedProducts = filteredProducts.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const handleEdit = (product: Product) => {
     setLocation(`/products/edit/${product.id}`);
   };
@@ -244,13 +264,31 @@ export default function ProductsPage() {
           No products match &ldquo;{searchTerm}&rdquo;.
         </p>
       ) : (
-        <ProductsTable
-          products={filteredProducts}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onDuplicate={handleDuplicate}
-          onPreview={handlePreview}
-        />
+        <div className="space-y-4">
+          <ListPagination
+            currentPage={safePage}
+            totalItems={filteredProducts.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="products"
+          />
+          <ProductsTable
+            products={paginatedProducts}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onDuplicate={handleDuplicate}
+            onPreview={handlePreview}
+          />
+          <ListPagination
+            currentPage={safePage}
+            totalItems={filteredProducts.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="products"
+          />
+        </div>
       )}
 
       {/* Hidden file input for Excel import */}

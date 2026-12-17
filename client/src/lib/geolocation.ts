@@ -63,7 +63,7 @@ export async function detectAutomaticLocation(): Promise<LocationDetails> {
       // Client-side reverse geocode fallback
       try {
         const clientRev = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=en&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
           {
             headers: { 'User-Agent': 'OpenELabel/1.0' },
             signal: AbortSignal.timeout(5000),
@@ -71,23 +71,8 @@ export async function detectAutomaticLocation(): Promise<LocationDetails> {
         );
         if (clientRev.ok) {
           const cData = await clientRev.json();
-          const addr = cData.address || {};
-          const city = addr.city || addr.town || addr.village || addr.municipality || '';
-          const state = addr.state || addr.region || '';
-          const country = addr.country || '';
-          const postal = addr.postcode || '';
-          const street = [addr.house_number, addr.road].filter(Boolean).join(' ');
-          const formattedAddress = [street, city, state, postal, country].filter(Boolean).join(', ');
-
           return {
-            latitude: lat,
-            longitude: lon,
-            manufacturingLocation: addr.winery || addr.amenity || (city ? `${city} Production Site` : ''),
-            manufacturingAddress: formattedAddress || cData.display_name || '',
-            manufacturingCity: city,
-            manufacturingState: state,
-            manufacturingCountry: country,
-            manufacturingPostalCode: postal,
+            ...parseNominatimLocation(cData, lat, lon),
             source: 'gps',
             accuracy: position.coords.accuracy,
           };
@@ -160,13 +145,47 @@ export async function detectAutomaticLocation(): Promise<LocationDetails> {
 }
 
 /**
- * Forward geocoding: Lookup latitude and longitude from an address query
+ * Forward geocoding: Lookup latitude, longitude, and structured European address details from a query
  */
-export async function searchCoordinatesFromAddress(query: string): Promise<{
-  latitude: string;
-  longitude: string;
+export interface GeocodeSearchResult extends LocationDetails {
   displayName: string;
-} | null> {
+}
+
+function parseNominatimLocation(item: any, latFallback = '', lonFallback = ''): Omit<GeocodeSearchResult, 'source'> {
+  const addr = item?.address || {};
+  const city = addr.city || addr.town || addr.village || addr.municipality || '';
+  const state = addr.state || addr.region || addr.county || '';
+  const country = addr.country || '';
+  const postalCode = addr.postcode || '';
+  const street = [addr.house_number, addr.road || addr.street || addr.pedestrian]
+    .filter(Boolean)
+    .join(' ');
+  const cityLine = [postalCode, city].filter(Boolean).join(' ');
+  const formattedAddress =
+    [street, cityLine, state, country].filter(Boolean).join(', ') || item?.display_name || '';
+  const locationName =
+    addr.winery ||
+    addr.amenity ||
+    addr.building ||
+    item?.name ||
+    (city ? `${city} Winery / Production Site` : '');
+
+  return {
+    latitude: item?.lat != null ? String(item.lat) : latFallback,
+    longitude: item?.lon != null ? String(item.lon) : lonFallback,
+    displayName: item?.display_name || formattedAddress,
+    manufacturingLocation: locationName,
+    manufacturingAddress: formattedAddress,
+    manufacturingCity: city,
+    manufacturingState: state,
+    manufacturingCountry: country,
+    manufacturingPostalCode: postalCode,
+  };
+}
+
+export async function searchCoordinatesFromAddress(
+  query: string,
+): Promise<GeocodeSearchResult | null> {
   if (!query || !query.trim()) return null;
 
   try {
@@ -178,6 +197,13 @@ export async function searchCoordinatesFromAddress(query: string): Promise<{
           latitude: String(data.latitude),
           longitude: String(data.longitude),
           displayName: data.displayName || query,
+          manufacturingLocation: data.locationName || '',
+          manufacturingAddress: data.address || data.displayName || '',
+          manufacturingCity: data.city || '',
+          manufacturingState: data.state || '',
+          manufacturingCountry: data.country || '',
+          manufacturingPostalCode: data.postalCode || '',
+          source: 'manual',
         };
       }
     }
@@ -187,16 +213,15 @@ export async function searchCoordinatesFromAddress(query: string): Promise<{
 
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query.trim())}&limit=1`,
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=en&q=${encodeURIComponent(query.trim())}&limit=1`,
       { headers: { 'User-Agent': 'OpenELabel/1.0' } },
     );
     if (res.ok) {
       const list = await res.json();
       if (Array.isArray(list) && list.length > 0) {
         return {
-          latitude: String(list[0].lat),
-          longitude: String(list[0].lon),
-          displayName: list[0].display_name,
+          ...parseNominatimLocation(list[0]),
+          source: 'manual',
         };
       }
     }

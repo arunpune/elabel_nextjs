@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { z } from 'zod';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,8 +38,13 @@ import {
   ExternalLink,
   Search,
   Sparkles,
+  Upload,
 } from 'lucide-react';
-import { detectAutomaticLocation, searchCoordinatesFromAddress } from '@/lib/geolocation';
+import {
+  detectAutomaticLocation,
+  searchCoordinatesFromAddress,
+  type LocationDetails,
+} from '@/lib/geolocation';
 
 const productFormSchema = insertProductSchema;
 type ProductFormData = z.infer<typeof productFormSchema>;
@@ -59,6 +64,8 @@ export default function ProductForm({
 }: ProductFormProps) {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [selectedImageName, setSelectedImageName] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   // Manufacturing location state
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
@@ -98,7 +105,40 @@ export default function ProductForm({
         },
   });
 
+  const applyLocationToForm = (loc: Partial<LocationDetails>, overwriteEmpty = false) => {
+    const setField = (
+      name:
+        | 'latitude'
+        | 'manufacturingLatitude'
+        | 'longitude'
+        | 'manufacturingLongitude'
+        | 'manufacturingLocation'
+        | 'manufacturingAddress'
+        | 'manufacturingCity'
+        | 'manufacturingState'
+        | 'manufacturingCountry'
+        | 'manufacturingPostalCode',
+      val?: string,
+    ) => {
+      if (overwriteEmpty || val) {
+        form.setValue(name, val || '', { shouldDirty: true });
+      }
+    };
+
+    setField('latitude', loc.latitude);
+    setField('manufacturingLatitude', loc.latitude);
+    setField('longitude', loc.longitude);
+    setField('manufacturingLongitude', loc.longitude);
+    setField('manufacturingLocation', loc.manufacturingLocation);
+    setField('manufacturingAddress', loc.manufacturingAddress);
+    setField('manufacturingCity', loc.manufacturingCity);
+    setField('manufacturingState', loc.manufacturingState);
+    setField('manufacturingCountry', loc.manufacturingCountry);
+    setField('manufacturingPostalCode', loc.manufacturingPostalCode);
+  };
+
   const handleFetchAutoLocation = async (isManual = false) => {
+    void isManual;
     setIsDetectingLocation(true);
     setLocationStatus({
       type: 'detecting',
@@ -107,34 +147,7 @@ export default function ProductForm({
 
     try {
       const loc = await detectAutomaticLocation();
-      if (loc.latitude) {
-        form.setValue('latitude', loc.latitude, { shouldDirty: true });
-        form.setValue('manufacturingLatitude', loc.latitude, { shouldDirty: true });
-      }
-      if (loc.longitude) {
-        form.setValue('longitude', loc.longitude, { shouldDirty: true });
-        form.setValue('manufacturingLongitude', loc.longitude, { shouldDirty: true });
-      }
-      if (loc.manufacturingAddress) {
-        form.setValue('manufacturingAddress', loc.manufacturingAddress, { shouldDirty: true });
-      }
-      if (loc.manufacturingCity) {
-        form.setValue('manufacturingCity', loc.manufacturingCity, { shouldDirty: true });
-      }
-      if (loc.manufacturingState) {
-        form.setValue('manufacturingState', loc.manufacturingState, { shouldDirty: true });
-      }
-      if (loc.manufacturingCountry) {
-        form.setValue('manufacturingCountry', loc.manufacturingCountry, { shouldDirty: true });
-      }
-      if (loc.manufacturingPostalCode) {
-        form.setValue('manufacturingPostalCode', loc.manufacturingPostalCode, {
-          shouldDirty: true,
-        });
-      }
-      if (loc.manufacturingLocation) {
-        form.setValue('manufacturingLocation', loc.manufacturingLocation, { shouldDirty: true });
-      }
+      applyLocationToForm(loc, false);
 
       setLocationStatus({
         type: loc.source === 'gps' ? 'success' : 'fallback',
@@ -168,6 +181,7 @@ export default function ProductForm({
       form.getValues('manufacturingAddress') ||
       form.getValues('manufacturingLocation') ||
       [
+        form.getValues('manufacturingPostalCode'),
         form.getValues('manufacturingCity'),
         form.getValues('manufacturingState'),
         form.getValues('manufacturingCountry'),
@@ -178,7 +192,7 @@ export default function ProductForm({
     if (!query) {
       setLocationStatus({
         type: 'error',
-        message: 'Please enter an address, city, or facility name to look up coordinates.',
+        message: 'Please enter a street address, postal code, city, or estate name (e.g. 33000 Bordeaux, France).',
       });
       return;
     }
@@ -187,13 +201,10 @@ export default function ProductForm({
     try {
       const result = await searchCoordinatesFromAddress(query);
       if (result) {
-        form.setValue('latitude', result.latitude, { shouldDirty: true });
-        form.setValue('manufacturingLatitude', result.latitude, { shouldDirty: true });
-        form.setValue('longitude', result.longitude, { shouldDirty: true });
-        form.setValue('manufacturingLongitude', result.longitude, { shouldDirty: true });
+        applyLocationToForm(result, true);
         setLocationStatus({
           type: 'success',
-          message: `Coordinates found: ${result.latitude}, ${result.longitude}`,
+          message: `Location & coordinates updated: ${result.latitude}, ${result.longitude}`,
         });
       } else {
         setLocationStatus({
@@ -229,7 +240,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Product Name *</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. Chateau Margaux" />
+                        <Input {...field} placeholder="e.g. Clos des Vignes Rouge" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         This is the name of the product as you have it on your bottle, without the
@@ -247,7 +258,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Brand</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. Margaux Estate" />
+                        <Input {...field} placeholder="e.g. Domaine Laurent" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Brand, producer or product marketing name.
@@ -484,7 +495,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Portion Size</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 100ml" />
+                        <Input {...field} placeholder="e.g. 100 ml" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Volume of a portion (ml)
@@ -582,7 +593,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Saturates</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 2.6g" />
+                        <Input {...field} placeholder="e.g. 0g" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">Saturated fat (g)</Label>
                       <FormMessage />
@@ -596,7 +607,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Sugar</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 2.6g" />
+                        <Input {...field} placeholder="e.g. 0.6g" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">Sugar (g)</Label>
                       <FormMessage />
@@ -610,7 +621,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Protein</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 2.6g" />
+                        <Input {...field} placeholder="e.g. 0.1g" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">Protein (g)</Label>
                       <FormMessage />
@@ -624,7 +635,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Salt</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 2.6g" />
+                        <Input {...field} placeholder="e.g. 0.01g" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">Salt (g)</Label>
                       <FormMessage />
@@ -844,41 +855,135 @@ export default function ProductForm({
             </CardHeader>
 
             <CardContent className="space-y-6 pt-6">
-              {/* Address / Estate Coordinate Search Helper */}
-              <div className="bg-muted border border-border rounded-lg p-3.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 uppercase tracking-wider">
-                  <Sparkles className="w-3.5 h-3.5 text-verified" />
-                  <span>Address / Estate Coordinate Search</span>
+              {/* Coordinate Search & GPS Coordinates grouped together */}
+              <div className="rounded-xl border border-border bg-muted/50 p-4 space-y-5">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 uppercase tracking-wider">
+                    <Sparkles className="w-3.5 h-3.5 text-verified" />
+                    <span>Address / Estate Coordinate Search</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Input
+                      value={addressSearchQuery}
+                      onChange={(e) => setAddressSearchQuery(e.target.value)}
+                      placeholder="Search address, estate, or postal code (e.g. 33000 Bordeaux, France)..."
+                      className="bg-white text-sm"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSearchCoordinates();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      onClick={handleSearchCoordinates}
+                      disabled={isSearchingCoordinates}
+                      className="whitespace-nowrap"
+                    >
+                      {isSearchingCoordinates ? (
+                        <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
+                      ) : (
+                        <Search className="w-4 h-4 mr-1.5" />
+                      )}
+                      Find coordinates
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <Input
-                    value={addressSearchQuery}
-                    onChange={(e) => setAddressSearchQuery(e.target.value)}
-                    placeholder="Search address or estate name to find coordinates (e.g. Bordeaux, France)..."
-                    className="bg-white text-sm"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleSearchCoordinates();
-                      }
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    onClick={handleSearchCoordinates}
-                    disabled={isSearchingCoordinates}
-                    className="whitespace-nowrap"
-                  >
-                    {isSearchingCoordinates ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                    ) : (
-                      <Search className="w-4 h-4 mr-1" />
+
+                <div className="border-t border-border/70 pt-4 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-foreground">GPS coordinates</span>
+                      <span className="text-xs text-muted-foreground">
+                        Decimal degrees format (WGS 84)
+                      </span>
+                    </div>
+
+                    {form.watch('latitude') && form.watch('longitude') && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <a
+                          href={`https://www.google.com/maps?q=${form.watch('latitude')},${form.watch('longitude')}`}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex items-center gap-1 text-verified hover:text-verified font-medium underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Preview on Map
+                        </a>
+                      </div>
                     )}
-                    Find coordinates
-                  </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <FormField
+                      control={form.control}
+                      name="latitude"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="flex items-center justify-between">
+                            <span>Latitude</span>
+                            <span className="text-xs text-muted-foreground font-normal">
+                              -90.0 to 90.0
+                            </span>
+                          </FormLabel>
+                          <FormControl>
+                            <Input
+                              {...field}
+                              value={field.value || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                field.onChange(val);
+                                form.setValue('manufacturingLatitude', val);
+                              }}
+                              placeholder="e.g. 44.837789"
+                              className="bg-white font-mono text-sm"
+                            />
+                          </FormControl>
+                          <Label className="text-xs text-muted-foreground">
+                            Latitude of the manufacturing or production facility.
+                          </Label>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="longitude"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="flex items-center justify-between">
+                            <span>Longitude</span>
+                            <span className="text-xs text-muted-foreground font-normal">
+                              -180.0 to 180.0
+                            </span>
+                          </FormLabel>
+                          <FormControl>
+                            <Input
+                              {...field}
+                              value={field.value || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                field.onChange(val);
+                                form.setValue('manufacturingLongitude', val);
+                              }}
+                              placeholder="e.g. -0.579180"
+                              className="bg-white font-mono text-sm"
+                            />
+                          </FormControl>
+                          <Label className="text-xs text-muted-foreground">
+                            Longitude of the manufacturing or production facility.
+                          </Label>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                 </div>
               </div>
 
+              {/* European / French Address Format Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <FormField
                   control={form.control}
@@ -890,7 +995,7 @@ export default function ProductForm({
                         <Input
                           {...field}
                           value={field.value || ''}
-                          placeholder="e.g. Château Margaux Cellars & Bottling"
+                          placeholder="e.g. Domaine Laurent Winery & Cellars"
                         />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
@@ -911,12 +1016,26 @@ export default function ProductForm({
                         <Input
                           {...field}
                           value={field.value || ''}
-                          placeholder="e.g. 12 Route des Châteaux"
+                          placeholder="e.g. 12 Chemin des Vignes"
                         />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
-                        Physical manufacturing address.
+                        European street address (number and street name).
                       </Label>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="manufacturingPostalCode"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Postal Code</FormLabel>
+                      <FormControl>
+                        <Input {...field} value={field.value || ''} placeholder="e.g. 33000" />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -932,7 +1051,7 @@ export default function ProductForm({
                         <Input
                           {...field}
                           value={field.value || ''}
-                          placeholder="e.g. Margaux-Cantenac"
+                          placeholder="e.g. Bordeaux"
                         />
                       </FormControl>
                       <FormMessage />
@@ -945,12 +1064,12 @@ export default function ProductForm({
                   name="manufacturingState"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>State / Region / Province</FormLabel>
+                      <FormLabel>Region / Department</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
                           value={field.value || ''}
-                          placeholder="e.g. Gironde / Nouvelle-Aquitaine"
+                          placeholder="e.g. Gironde, Nouvelle-Aquitaine"
                         />
                       </FormControl>
                       <FormMessage />
@@ -971,112 +1090,6 @@ export default function ProductForm({
                     </FormItem>
                   )}
                 />
-
-                <FormField
-                  control={form.control}
-                  name="manufacturingPostalCode"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Postal / ZIP Code</FormLabel>
-                      <FormControl>
-                        <Input {...field} value={field.value || ''} placeholder="e.g. 33460" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              {/* Coordinates Section */}
-              <div className="rounded-xl border border-border bg-muted/50 p-4 space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">GPS coordinates</span>
-                    <span className="text-xs text-muted-foreground">
-                      Decimal degrees format (WGS 84)
-                    </span>
-                  </div>
-
-                  {form.watch('latitude') && form.watch('longitude') && (
-                    <div className="flex items-center gap-2 text-xs">
-                      <a
-                        href={`https://www.google.com/maps?q=${form.watch('latitude')},${form.watch('longitude')}`}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="inline-flex items-center gap-1 text-verified hover:text-verified font-medium underline"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Preview on Map
-                      </a>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <FormField
-                    control={form.control}
-                    name="latitude"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center justify-between">
-                          <span>Latitude</span>
-                          <span className="text-xs text-muted-foreground font-normal">
-                            -90.0 to 90.0
-                          </span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            value={field.value || ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              field.onChange(val);
-                              form.setValue('manufacturingLatitude', val);
-                            }}
-                            placeholder="e.g. 45.044167"
-                            className="bg-white font-mono text-sm"
-                          />
-                        </FormControl>
-                        <Label className="text-xs text-muted-foreground">
-                          Latitude of the manufacturing or production facility.
-                        </Label>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="longitude"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center justify-between">
-                          <span>Longitude</span>
-                          <span className="text-xs text-muted-foreground font-normal">
-                            -180.0 to 180.0
-                          </span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            value={field.value || ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              field.onChange(val);
-                              form.setValue('manufacturingLongitude', val);
-                            }}
-                            placeholder="e.g. -0.668889"
-                            className="bg-white font-mono text-sm"
-                          />
-                        </FormControl>
-                        <Label className="text-xs text-muted-foreground">
-                          Longitude of the manufacturing or production facility.
-                        </Label>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
               </div>
             </CardContent>
           </Card>
@@ -1129,7 +1142,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>Operator Name</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. Wine Company Ltd." />
+                        <Input {...field} placeholder="e.g. Domaine Laurent SARL" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Food business operator name.
@@ -1143,15 +1156,15 @@ export default function ProductForm({
                 control={form.control}
                 name="operatorAddress"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Operator Address</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        {...field}
-                        placeholder="Full business address..."
-                        className="h-20"
-                      />
-                    </FormControl>
+                    <FormItem>
+                      <FormLabel>Operator Address</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="e.g. 12 Chemin des Vignes, 33000 Bordeaux, France"
+                          className="h-20"
+                        />
+                      </FormControl>
                     <Label className="text-xs text-muted-foreground">
                       Food business operator address.
                     </Label>
@@ -1163,15 +1176,15 @@ export default function ProductForm({
                 control={form.control}
                 name="operatorInfo"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Additional Operator Information</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        {...field}
-                        placeholder="Additional business information..."
-                        className="h-20"
-                      />
-                    </FormControl>
+                    <FormItem>
+                      <FormLabel>Additional Operator Information</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="e.g. VAT FR12345678901, contact@domainelaurent.fr"
+                          className="h-20"
+                        />
+                      </FormControl>
                     <Label className="text-xs text-muted-foreground">
                       Optional indications, like a code, VAT number or additional Impressum
                       information.
@@ -1200,7 +1213,7 @@ export default function ProductForm({
                         <Input {...field} placeholder="e.g. France" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
-                        Enter the ISO 3166-1 two-letter contry code.
+                        Country name or ISO 3166-1 code (e.g. France or FR).
                       </Label>
                       <FormMessage />
                     </FormItem>
@@ -1213,7 +1226,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>SKU</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. WIN-001" />
+                        <Input {...field} placeholder="e.g. BDX-2022-750" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Enter your internal Stock Keeping Unit (SKU) text code.
@@ -1229,7 +1242,7 @@ export default function ProductForm({
                     <FormItem>
                       <FormLabel>EAN/GTIN</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="e.g. 1234567890123" />
+                        <Input {...field} placeholder="e.g. 3760123456789" />
                       </FormControl>
                       <Label className="text-xs text-muted-foreground">
                         Enter your European Article Number (EAN) or Global Trade Item Number (GTIN)
@@ -1305,64 +1318,87 @@ export default function ProductForm({
                   control={form.control}
                   name="imageUrl"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="md:col-span-2">
                       <FormLabel>Product Image</FormLabel>
                       <FormControl>
-                        <Input
-                          type="file"
-                          accept="image/*"
-                          disabled={isUploadingImage}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            ref={imageInputRef}
+                            type="file"
+                            accept="image/*"
+                            disabled={isUploadingImage}
+                            className="sr-only"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
 
-                            setIsUploadingImage(true);
-                            setImageUploadError(null);
-                            const formData = new FormData();
-                            formData.append('file', file);
+                              setSelectedImageName(file.name);
+                              setIsUploadingImage(true);
+                              setImageUploadError(null);
+                              const formData = new FormData();
+                              formData.append('file', file);
 
-                            try {
-                              const response = await apiFetch('/api/get-url', {
-                                method: 'POST',
-                                body: formData,
-                              });
+                              try {
+                                const response = await apiFetch('/api/get-url', {
+                                  method: 'POST',
+                                  body: formData,
+                                });
 
-                              const data = await response.json().catch(() => ({}));
-                              if (!response.ok) {
-                                throw new Error(
-                                  data.error || `Image upload failed (${response.status})`,
+                                const data = await response.json().catch(() => ({}));
+                                if (!response.ok) {
+                                  throw new Error(
+                                    data.error || `Image upload failed (${response.status})`,
+                                  );
+                                }
+                                if (typeof data.url !== 'string' || !data.url) {
+                                  throw new Error('Image upload returned no image URL.');
+                                }
+
+                                field.onChange(data.url);
+                              } catch (error) {
+                                console.error('Upload failed:', error);
+                                setImageUploadError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : 'Image upload failed. Please try again.',
                                 );
+                              } finally {
+                                setIsUploadingImage(false);
                               }
-                              if (typeof data.url !== 'string' || !data.url) {
-                                throw new Error('Image upload returned no image URL.');
-                              }
-
-                              field.onChange(data.url);
-                            } catch (error) {
-                              console.error('Upload failed:', error);
-                              setImageUploadError(
-                                error instanceof Error
-                                  ? error.message
-                                  : 'Image upload failed. Please try again.',
-                              );
-                            } finally {
-                              setIsUploadingImage(false);
-                            }
-                          }}
-                        />
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            onClick={() => imageInputRef.current?.click()}
+                            disabled={isUploadingImage}
+                            className="min-h-11 gap-2 font-medium shadow-sm"
+                          >
+                            {isUploadingImage ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Uploading image…</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-4 h-4" />
+                                <span>{field.value ? 'Change product image' : 'Choose product image'}</span>
+                              </>
+                            )}
+                          </Button>
+                          <span className="text-sm text-muted-foreground">
+                            {selectedImageName || (field.value ? 'Image uploaded' : 'JPG, PNG or WEBP up to 5 MB')}
+                          </span>
+                        </div>
                       </FormControl>
 
                       {field.value && (
-                        <div className="mt-2">
+                        <div className="mt-3">
                           <img
                             src={field.value}
                             alt="Uploaded"
                             className="w-32 h-32 object-cover rounded-md border"
                           />
                         </div>
-                      )}
-                      {isUploadingImage && (
-                        <p className="text-sm text-muted-foreground">Uploading image…</p>
                       )}
                       {imageUploadError && (
                         <p role="alert" className="text-sm text-destructive">
