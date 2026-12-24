@@ -286,11 +286,16 @@ export default function ProductPreviewModal({
                       <p className="text-sm text-muted-foreground">{product.manufacturingAddress}</p>
                     </div>
                   )}
-                  {product.manufacturingCity && (
+                  {(product.manufacturingPostalCode || product.manufacturingCity || product.manufacturingState) && (
                     <div>
-                      <h4 className="font-medium">City / State</h4>
+                      <h4 className="font-medium">Postal Code / City / Region</h4>
                       <p className="text-sm text-muted-foreground">
-                        {[product.manufacturingCity, product.manufacturingState]
+                        {[
+                          [product.manufacturingPostalCode, product.manufacturingCity]
+                            .filter(Boolean)
+                            .join(' '),
+                          product.manufacturingState,
+                        ]
                           .filter(Boolean)
                           .join(', ')}
                       </p>
@@ -298,12 +303,8 @@ export default function ProductPreviewModal({
                   )}
                   {product.manufacturingCountry && (
                     <div>
-                      <h4 className="font-medium">Country / Postal Code</h4>
-                      <p className="text-sm text-muted-foreground">
-                        {[product.manufacturingCountry, product.manufacturingPostalCode]
-                          .filter(Boolean)
-                          .join(' ')}
-                      </p>
+                      <h4 className="font-medium">Country</h4>
+                      <p className="text-sm text-muted-foreground">{product.manufacturingCountry}</p>
                     </div>
                   )}
                   {(product.latitude || product.manufacturingLatitude) && (

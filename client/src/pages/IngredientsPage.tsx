@@ -1,7 +1,8 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Plus, Upload, Download, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import ListPagination from '@/components/ui/ListPagination';
 import IngredientsTable from '@/components/tables/IngredientsTable';
 import { useLocation } from 'wouter';
 import { useToast } from '@/hooks/use-toast';
@@ -11,6 +12,8 @@ import type { Ingredient } from '@shared/schema';
 
 export default function IngredientsPage() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -137,6 +140,23 @@ export default function IngredientsPage() {
       ingredient.eNumber?.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredIngredients.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedIngredients = filteredIngredients.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const handleEdit = (ingredient: Ingredient) => {
     setLocation(`/ingredients/${ingredient.id}/edit`);
   };
@@ -206,12 +226,30 @@ export default function IngredientsPage() {
       </div>
 
       {/* Ingredients Table */}
-      <IngredientsTable
-        ingredients={filteredIngredients}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-        onDuplicate={handleDuplicate}
-      />
+      <div className="space-y-4">
+        <ListPagination
+          currentPage={safePage}
+          totalItems={filteredIngredients.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="ingredients"
+        />
+        <IngredientsTable
+          ingredients={paginatedIngredients}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onDuplicate={handleDuplicate}
+        />
+        <ListPagination
+          currentPage={safePage}
+          totalItems={filteredIngredients.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="ingredients"
+        />
+      </div>
 
       {/* Hidden file input for Excel import */}
       <input
